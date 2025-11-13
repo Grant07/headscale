@@ -1,0 +1,39 @@
+name: Proto Generate Check
+
+on:
+  pull_request:
+    paths:
+      - 'proto/**/*.proto'
+      - 'buf.gen.yaml'
+      - 'proto/buf.yaml'
+      - '.github/workflows/proto-generate.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-$${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  proto-generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+
+      - name: Generate protobuf files
+        run: nix develop --command -- buf generate proto
+
+      - name: Check for uncommitted changes
+        run: |
+          if ! git diff --exit-code gen/; then
+            echo "::error::Generated protobuf files are out of sync with proto definitions!"
+            echo "::error::Please run 'make generate' locally and commit the changes."
+            echo ""
+            echo "Changes detected:"
+            git diff gen/
+            exit 1
+          fi
+          echo "✅ Generated protobuf files are up to date!"
