@@ -308,6 +308,12 @@ func (api headscaleV1APIServer) GetNode(
 	// currently connected nodes.
 	resp.Online = api.h.nodeNotifier.IsConnected(node.ID)
 
+	// Populate traffic statistics
+	stats, err := api.h.db.GetNodeTrafficStats(node.ID)
+	if err == nil && stats != nil {
+		resp.TrafficStats = stats.Proto()
+	}
+
 	return &v1.GetNodeResponse{Node: resp}, nil
 }
 

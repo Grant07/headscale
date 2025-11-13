@@ -78,6 +78,9 @@ message Node {
   optional bool userspace_networking = 45;
   optional bool userspace_router = 46;
   optional bool app_connector = 47;
+
+  // Traffic statistics (optional, populated on demand)
+  optional NodeTrafficStats traffic_stats = 48;
 }
 
 message RegisterNodeRequest {
@@ -143,3 +146,60 @@ message DebugCreateNodeResponse { Node node = 1; }
 message BackfillNodeIPsRequest { bool confirmed = 1; }
 
 message BackfillNodeIPsResponse { repeated string changes = 1; }
+
+// Traffic statistics messages
+message NodeTrafficStats {
+  uint64 node_id = 1;
+  uint64 total_tx_bytes = 2;
+  uint64 total_rx_bytes = 3;
+  google.protobuf.Timestamp last_updated = 4;
+}
+
+message NodeTrafficLog {
+  uint64 node_id = 1;
+  string source_ip = 2;
+  string destination_ip = 3;
+  uint64 bytes_sent = 4;
+  uint64 bytes_received = 5;
+  google.protobuf.Timestamp timestamp = 6;
+}
+
+message TrafficLogEntry {
+  string source_ip = 1;
+  string destination_ip = 2;
+  uint64 bytes_sent = 3;
+  uint64 bytes_received = 4;
+  google.protobuf.Timestamp timestamp = 5;
+}
+
+message ReportNodeTrafficRequest {
+  uint64 node_id = 1;
+  uint64 total_tx_bytes = 2;
+  uint64 total_rx_bytes = 3;
+  repeated TrafficLogEntry traffic_logs = 4;
+}
+
+message ReportNodeTrafficResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message GetNodeTrafficStatsRequest {
+  uint64 node_id = 1;
+}
+
+message GetNodeTrafficStatsResponse {
+  NodeTrafficStats stats = 1;
+}
+
+message GetNodeTrafficLogsRequest {
+  uint64 node_id = 1;
+  optional google.protobuf.Timestamp start_time = 2;
+  optional google.protobuf.Timestamp end_time = 3;
+  optional string destination_ip = 4; // Filter by destination IP
+  optional int32 limit = 5; // Max number of logs to return
+}
+
+message GetNodeTrafficLogsResponse {
+  repeated NodeTrafficLog logs = 1;
+}

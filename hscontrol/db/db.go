@@ -678,6 +678,24 @@ AND auth_key_id NOT IN (
 				},
 				Rollback: func(db *gorm.DB) error { return nil },
 			},
+			{
+				// Add node traffic statistics and logs tables
+				ID: "202511131200",
+				Migrate: func(tx *gorm.DB) error {
+					err := tx.AutoMigrate(&types.NodeTrafficStats{})
+					if err != nil {
+						return fmt.Errorf("automigrating types.NodeTrafficStats: %w", err)
+					}
+
+					err = tx.AutoMigrate(&types.NodeTrafficLog{})
+					if err != nil {
+						return fmt.Errorf("automigrating types.NodeTrafficLog: %w", err)
+					}
+
+					return nil
+				},
+				Rollback: func(db *gorm.DB) error { return nil },
+			},
 		},
 	)
 

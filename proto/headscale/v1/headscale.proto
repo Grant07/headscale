@@ -137,6 +137,29 @@ service HeadscaleService {
     };
   }
 
+  // Traffic statistics endpoints
+  rpc ReportNodeTraffic(ReportNodeTrafficRequest)
+      returns (ReportNodeTrafficResponse) {
+    option (google.api.http) = {
+      post : "/api/v1/node/{node_id}/traffic"
+      body : "*"
+    };
+  }
+
+  rpc GetNodeTrafficStats(GetNodeTrafficStatsRequest)
+      returns (GetNodeTrafficStatsResponse) {
+    option (google.api.http) = {
+      get : "/api/v1/node/{node_id}/traffic/stats"
+    };
+  }
+
+  rpc GetNodeTrafficLogs(GetNodeTrafficLogsRequest)
+      returns (GetNodeTrafficLogsResponse) {
+    option (google.api.http) = {
+      get : "/api/v1/node/{node_id}/traffic/logs"
+    };
+  }
+
   // --- Node end ---
 
   // --- ApiKeys start ---
