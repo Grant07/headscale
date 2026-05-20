@@ -476,6 +476,8 @@ func (h *Headscale) createRouter(grpcMux *grpcRuntime.ServeMux) *mux.Router {
 
 	apiRouter := router.PathPrefix("/api").Subrouter()
 	apiRouter.Use(h.httpAuthenticationMiddleware)
+	apiRouter.HandleFunc("/v1/telemetry/flows", h.NIDConnectTelemetryHandler).
+		Methods(http.MethodPost)
 	apiRouter.PathPrefix("/v1/").HandlerFunc(grpcMux.ServeHTTP)
 	router.HandleFunc("/favicon.ico", FaviconHandler)
 	router.PathPrefix("/").HandlerFunc(BlankHandler)
@@ -750,7 +752,6 @@ func (h *Headscale) Serve() error {
 	} else {
 		log.Info().Msg("metrics server disabled (metrics_listen_addr is empty)")
 	}
-
 
 	var tailsqlContext context.Context
 	if tailsqlEnabled {
