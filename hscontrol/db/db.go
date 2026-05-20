@@ -689,6 +689,130 @@ AND auth_key_id NOT IN (
 				},
 				Rollback: func(db *gorm.DB) error { return nil },
 			},
+			{
+				// Add NIDConnect flow telemetry storage. The endpoint stores
+				// queryable audit fields plus raw JSON for forward-compatible
+				// client schema evolution.
+				ID: "202605201130-nidconnect-telemetry",
+				Migrate: func(tx *gorm.DB) error {
+					if cfg.Database.Type == types.DatabasePostgres {
+						if err := tx.Exec(`
+CREATE TABLE IF NOT EXISTS nidconnect_telemetry_flows (
+  id bigserial PRIMARY KEY,
+  received_at timestamptz,
+  captured_at timestamptz,
+  uploaded_at timestamptz,
+  remote_addr text,
+  client_node_id text,
+  client_host_name text,
+  client_vpn_ip text,
+  client_user_id text,
+  client_user_login_name text,
+  client_user_display_name text,
+  client_login_server_host text,
+  flow_id text,
+  source_ip text,
+  source_port integer,
+  destination_ip text,
+  destination_port integer,
+  protocol text,
+  first_seen_at timestamptz,
+  last_seen_at timestamptz,
+  last_activity_at timestamptz,
+  duration_ms bigint,
+  tx_bytes bigint,
+  rx_bytes bigint,
+  total_bytes_observed bigint,
+  observation_count bigint,
+  final boolean,
+  actor_node_id text,
+  actor_host_name text,
+  actor_vpn_ip text,
+  actor_user_id text,
+  actor_user_login_name text,
+  destination_kind text,
+  destination_route_prefix text,
+  destination_node_id text,
+  destination_host_name text,
+  destination_user_id text,
+  destination_user_login_name text,
+  client_json text,
+  flow_json text
+)`).Error; err != nil {
+							return fmt.Errorf("creating nidconnect telemetry table: %w", err)
+						}
+					} else {
+						if err := tx.Exec(`
+CREATE TABLE IF NOT EXISTS nidconnect_telemetry_flows (
+  id integer PRIMARY KEY AUTOINCREMENT,
+  received_at datetime,
+  captured_at datetime,
+  uploaded_at datetime,
+  remote_addr text,
+  client_node_id text,
+  client_host_name text,
+  client_vpn_ip text,
+  client_user_id text,
+  client_user_login_name text,
+  client_user_display_name text,
+  client_login_server_host text,
+  flow_id text,
+  source_ip text,
+  source_port integer,
+  destination_ip text,
+  destination_port integer,
+  protocol text,
+  first_seen_at datetime,
+  last_seen_at datetime,
+  last_activity_at datetime,
+  duration_ms integer,
+  tx_bytes integer,
+  rx_bytes integer,
+  total_bytes_observed integer,
+  observation_count integer,
+  final numeric,
+  actor_node_id text,
+  actor_host_name text,
+  actor_vpn_ip text,
+  actor_user_id text,
+  actor_user_login_name text,
+  destination_kind text,
+  destination_route_prefix text,
+  destination_node_id text,
+  destination_host_name text,
+  destination_user_id text,
+  destination_user_login_name text,
+  client_json text,
+  flow_json text
+)`).Error; err != nil {
+							return fmt.Errorf("creating nidconnect telemetry table: %w", err)
+						}
+					}
+
+					indexes := []string{
+						"idx_nidconnect_telemetry_flows_received_at ON nidconnect_telemetry_flows(received_at)",
+						"idx_nidconnect_telemetry_flows_captured_at ON nidconnect_telemetry_flows(captured_at)",
+						"idx_nidconnect_telemetry_flows_client_node_id ON nidconnect_telemetry_flows(client_node_id)",
+						"idx_nidconnect_telemetry_flows_client_user_login_name ON nidconnect_telemetry_flows(client_user_login_name)",
+						"idx_nidconnect_telemetry_flows_flow_id ON nidconnect_telemetry_flows(flow_id)",
+						"idx_nidconnect_telemetry_flows_source_ip ON nidconnect_telemetry_flows(source_ip)",
+						"idx_nidconnect_telemetry_flows_destination_ip ON nidconnect_telemetry_flows(destination_ip)",
+						"idx_nidconnect_telemetry_flows_protocol ON nidconnect_telemetry_flows(protocol)",
+						"idx_nidconnect_telemetry_flows_last_activity_at ON nidconnect_telemetry_flows(last_activity_at)",
+						"idx_nidconnect_telemetry_flows_actor_user_login_name ON nidconnect_telemetry_flows(actor_user_login_name)",
+						"idx_nidconnect_telemetry_flows_destination_kind ON nidconnect_telemetry_flows(destination_kind)",
+						"idx_nidconnect_telemetry_flows_destination_route_prefix ON nidconnect_telemetry_flows(destination_route_prefix)",
+					}
+					for _, index := range indexes {
+						if err := tx.Exec("CREATE INDEX IF NOT EXISTS " + index).Error; err != nil {
+							return fmt.Errorf("creating nidconnect telemetry index: %w", err)
+						}
+					}
+
+					return nil
+				},
+				Rollback: func(db *gorm.DB) error { return nil },
+			},
 		},
 	)
 
@@ -700,6 +824,7 @@ AND auth_key_id NOT IN (
 			&types.APIKey{},
 			&types.Node{},
 			&types.Policy{},
+			&types.NIDConnectTelemetryFlow{},
 		)
 		if err != nil {
 			return err
@@ -733,6 +858,18 @@ AND auth_key_id NOT IN (
 			`CREATE UNIQUE INDEX idx_name_provider_identifier ON users(name, provider_identifier)`,
 			`CREATE UNIQUE INDEX idx_name_no_provider_identifier ON users(name) WHERE provider_identifier IS NULL`,
 			`CREATE UNIQUE INDEX idx_pre_auth_keys_prefix ON pre_auth_keys(prefix) WHERE prefix IS NOT NULL AND prefix != ''`,
+			`CREATE INDEX idx_nidconnect_telemetry_flows_received_at ON nidconnect_telemetry_flows(received_at)`,
+			`CREATE INDEX idx_nidconnect_telemetry_flows_captured_at ON nidconnect_telemetry_flows(captured_at)`,
+			`CREATE INDEX idx_nidconnect_telemetry_flows_client_node_id ON nidconnect_telemetry_flows(client_node_id)`,
+			`CREATE INDEX idx_nidconnect_telemetry_flows_client_user_login_name ON nidconnect_telemetry_flows(client_user_login_name)`,
+			`CREATE INDEX idx_nidconnect_telemetry_flows_flow_id ON nidconnect_telemetry_flows(flow_id)`,
+			`CREATE INDEX idx_nidconnect_telemetry_flows_source_ip ON nidconnect_telemetry_flows(source_ip)`,
+			`CREATE INDEX idx_nidconnect_telemetry_flows_destination_ip ON nidconnect_telemetry_flows(destination_ip)`,
+			`CREATE INDEX idx_nidconnect_telemetry_flows_protocol ON nidconnect_telemetry_flows(protocol)`,
+			`CREATE INDEX idx_nidconnect_telemetry_flows_last_activity_at ON nidconnect_telemetry_flows(last_activity_at)`,
+			`CREATE INDEX idx_nidconnect_telemetry_flows_actor_user_login_name ON nidconnect_telemetry_flows(actor_user_login_name)`,
+			`CREATE INDEX idx_nidconnect_telemetry_flows_destination_kind ON nidconnect_telemetry_flows(destination_kind)`,
+			`CREATE INDEX idx_nidconnect_telemetry_flows_destination_route_prefix ON nidconnect_telemetry_flows(destination_route_prefix)`,
 		}
 
 		for _, indexSQL := range indexes {

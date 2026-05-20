@@ -6,7 +6,7 @@ Add the first Headscale-side ingestion boundary for NIDConnect flow telemetry at
 
 ## Scope
 
-This slice accepts authenticated NIDConnect telemetry batches, validates their shape, and writes them to an owner-only append-only JSONL sink. It does not add analytics queries, admin UI, database migrations, or long-term retention. Those can follow once the ingestion contract is proven with the Linux client.
+This slice accepts authenticated NIDConnect telemetry batches, validates their shape, and writes them through Headscale's configured database backend. It does not add analytics queries, admin UI, or long-term retention. Those can follow once the ingestion contract is proven with the Linux client.
 
 ## Authentication
 
@@ -39,22 +39,17 @@ The endpoint accepts the NIDConnect client envelope:
 - `client`
 - `flows`
 
-Each flow is the current `VpnTelemetryFlow` shape from NIDConnect. The server validates required batch-level fields and requires at least one flow. It preserves the full flow object in the append-only sink so early client/server schema evolution does not require immediate database migrations.
+Each flow is the current `VpnTelemetryFlow` shape from NIDConnect. The server validates required batch-level fields and requires at least one flow. It stores queryable audit columns and preserves the full flow object so early client/server schema evolution does not require immediate database migrations.
 
 ## Storage
 
-For this first slice, accepted records are appended to JSONL:
+Accepted records are stored in the same database backend selected by the Headscale configuration:
 
-- default path: `nidconnect-telemetry/flows.jsonl` beside the SQLite database when configured, otherwise below `nidconnect-telemetry/` in the working directory.
-- override path: `HEADSCALE_NIDCONNECT_TELEMETRY_PATH`.
-- directory mode: `0700`.
-- file mode: `0600`.
-
-Each line contains:
-
-- `receivedAtUtc`
-- `remoteAddr`
-- `batch`
+- SQLite deployments store telemetry in the Headscale SQLite database.
+- Postgres deployments store telemetry in the configured Postgres database.
+- The table is `nidconnect_telemetry_flows`.
+- Each flow becomes one row with queryable actor, source, destination, protocol, timing, duration, and byte-count columns.
+- Raw `client` and `flow` JSON are retained in text columns for forward-compatible schema evolution.
 
 The handler never logs raw payloads, auth headers, or keys.
 
@@ -62,11 +57,11 @@ The handler never logs raw payloads, auth headers, or keys.
 
 Unit tests cover:
 
-- valid batch returns `202 Accepted` and appends one JSONL record.
+- valid batch returns `202 Accepted` and stores one database row per flow.
 - empty flow batch returns `400`.
 - invalid JSON returns `400`.
 - wrong method returns `405`.
-- storage directory/file are owner-only on Unix.
+- SQLite schema validation includes the telemetry table and indexes.
 
 Manual integration after the client bearer-token slice:
 

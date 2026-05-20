@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add an authenticated `POST /api/v1/telemetry/flows` endpoint to Headscale that validates NIDConnect telemetry envelopes and appends accepted batches to an owner-only JSONL sink.
+**Goal:** Add an authenticated `POST /api/v1/telemetry/flows` endpoint to Headscale that validates NIDConnect telemetry envelopes and stores accepted flow rows in Headscale's configured database backend.
 
-**Architecture:** Register a specific `/api/v1/telemetry/flows` route before the existing gRPC gateway catch-all under the authenticated `/api` router. Implement the handler in a focused `hscontrol/telemetry.go` file with small validation and append helpers. Keep storage file-based for this first slice to avoid premature database schema work.
+**Architecture:** Register a specific `/api/v1/telemetry/flows` route before the existing gRPC gateway catch-all under the authenticated `/api` router. Implement the handler in a focused `hscontrol/telemetry.go` file with small validation helpers, then persist through `hscontrol/db` using a GORM model and explicit migration.
 
 **Tech Stack:** Go, gorilla/mux, standard `encoding/json`, standard `net/http`, existing Headscale API-key middleware, `go test`.
 
@@ -18,7 +18,7 @@
 - Create: `hscontrol/telemetry_test.go`
 
 Steps:
-- Write tests for valid append, invalid JSON, empty flows, wrong method, and Unix file modes.
+- Write tests for valid database storage, invalid JSON, empty flows, wrong method, and API middleware protection.
 - Run `go test ./hscontrol -run TestNIDConnectTelemetry`.
 - Expected first result: compile failure because handler types do not exist.
 
@@ -31,10 +31,8 @@ Steps:
 - Define telemetry envelope structs.
 - Add `NIDConnectTelemetryHandler`.
 - Validate method, JSON shape, and non-empty flows.
-- Append accepted batches to JSONL.
-- Use `HEADSCALE_NIDCONNECT_TELEMETRY_PATH` when set.
-- Derive default path from SQLite DB path when available.
-- Set directory mode `0700` and file mode `0600`.
+- Store accepted flow rows through Headscale's configured database backend.
+- Preserve raw client/flow JSON while extracting queryable audit fields.
 - Run `gofmt`.
 - Run `go test ./hscontrol -run TestNIDConnectTelemetry`.
 

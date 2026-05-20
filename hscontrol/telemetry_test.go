@@ -1,11 +1,8 @@
 package hscontrol
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,12 +13,7 @@ import (
 )
 
 func TestNIDConnectTelemetryHandlerAcceptsAndStoresBatch(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "telemetry", "flows.jsonl")
-	t.Setenv("HEADSCALE_NIDCONNECT_TELEMETRY_PATH", path)
-	h := &Headscale{
-		cfg:          &types.Config{},
-		authProvider: NewAuthProviderWeb("https://hx.nidenv.giize.com"),
-	}
+	h := createTestApp(t)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/telemetry/flows", strings.NewReader(validTelemetryPayload()))
 	req.RemoteAddr = "192.0.2.10:12345"
@@ -32,16 +24,13 @@ func TestNIDConnectTelemetryHandlerAcceptsAndStoresBatch(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, rec.Code)
 	assert.JSONEq(t, `{"accepted":true,"flows":1}`, rec.Body.String())
 
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	require.Len(t, lines, 1)
-
-	var stored map[string]any
-	require.NoError(t, json.Unmarshal([]byte(lines[0]), &stored))
-	assert.Equal(t, "192.0.2.10:12345", stored["remoteAddr"])
-	assert.NotNil(t, stored["receivedAtUtc"])
-	assert.NotNil(t, stored["batch"])
+	var rows []types.NIDConnectTelemetryFlow
+	require.NoError(t, h.state.DB().DB.Find(&rows).Error)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "192.0.2.10:12345", rows[0].RemoteAddr)
+	assert.Equal(t, "flow-1", rows[0].FlowID)
+	assert.Equal(t, "grant.mosha@nida.go.tz", rows[0].ActorUserLoginName)
+	assert.Equal(t, "172.19.114.156", rows[0].DestinationIP)
 }
 
 func TestNIDConnectTelemetryHandlerRejectsEmptyFlows(t *testing.T) {
@@ -79,45 +68,7 @@ func TestNIDConnectTelemetryHandlerRejectsWrongMethod(t *testing.T) {
 	require.Equal(t, http.StatusMethodNotAllowed, rec.Code)
 }
 
-func TestNIDConnectTelemetryHandlerWritesOwnerOnlyFilesOnUnix(t *testing.T) {
-	if !isUnixForTelemetryTest() {
-		t.Skip("Unix file mode assertions only apply on Unix")
-	}
-
-	dir := filepath.Join(t.TempDir(), "telemetry")
-	path := filepath.Join(dir, "flows.jsonl")
-	t.Setenv("HEADSCALE_NIDCONNECT_TELEMETRY_PATH", path)
-	h := &Headscale{}
-
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/telemetry/flows", strings.NewReader(validTelemetryPayload()))
-	rec := httptest.NewRecorder()
-
-	h.NIDConnectTelemetryHandler(rec, req)
-
-	require.Equal(t, http.StatusAccepted, rec.Code)
-	assert.Equal(t, os.FileMode(0o700), mustMode(t, dir).Perm())
-	assert.Equal(t, os.FileMode(0o600), mustMode(t, path).Perm())
-}
-
-func TestNIDConnectTelemetryPathDefaultsBesideSQLiteDatabase(t *testing.T) {
-	dir := t.TempDir()
-	h := &Headscale{
-		cfg: &types.Config{
-			Database: types.DatabaseConfig{
-				Type: types.DatabaseSqlite,
-				Sqlite: types.SqliteConfig{
-					Path: filepath.Join(dir, "headscale.db"),
-				},
-			},
-		},
-	}
-
-	assert.Equal(t, filepath.Join(dir, "nidconnect-telemetry", "flows.jsonl"), h.nidConnectTelemetryPath())
-}
-
 func TestNIDConnectTelemetryRouteIsProtectedByAPIMiddleware(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "flows.jsonl")
-	t.Setenv("HEADSCALE_NIDCONNECT_TELEMETRY_PATH", path)
 	h := &Headscale{
 		cfg:          &types.Config{},
 		authProvider: NewAuthProviderWeb("https://hx.nidenv.giize.com"),
@@ -129,8 +80,6 @@ func TestNIDConnectTelemetryRouteIsProtectedByAPIMiddleware(t *testing.T) {
 	router.ServeHTTP(rec, req)
 
 	require.Equal(t, http.StatusUnauthorized, rec.Code)
-	_, err := os.Stat(path)
-	require.True(t, os.IsNotExist(err))
 }
 
 func validTelemetryPayload() string {
@@ -164,15 +113,4 @@ func validTelemetryPayload() string {
 			"destination":{"kind":"routedSubnet","routePrefix":"172.19.114.0/24"}
 		}]
 	}`
-}
-
-func isUnixForTelemetryTest() bool {
-	return os.PathSeparator == '/'
-}
-
-func mustMode(t *testing.T, path string) os.FileMode {
-	t.Helper()
-	info, err := os.Stat(path)
-	require.NoError(t, err)
-	return info.Mode()
 }

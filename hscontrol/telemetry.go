@@ -4,27 +4,17 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/juanfont/headscale/hscontrol/types"
 	"github.com/rs/zerolog/log"
 )
 
-const nidConnectTelemetryPathEnv = "HEADSCALE_NIDCONNECT_TELEMETRY_PATH"
-
 type nidConnectTelemetryEnvelope struct {
 	CapturedAtUTC time.Time         `json:"capturedAtUtc"`
 	UploadedAtUTC time.Time         `json:"uploadedAtUtc"`
-	Client        map[string]any    `json:"client"`
+	Client        json.RawMessage   `json:"client"`
 	Flows         []json.RawMessage `json:"flows"`
-}
-
-type nidConnectTelemetryRecord struct {
-	ReceivedAtUTC time.Time                   `json:"receivedAtUtc"`
-	RemoteAddr    string                      `json:"remoteAddr"`
-	Batch         nidConnectTelemetryEnvelope `json:"batch"`
 }
 
 type nidConnectTelemetryResponse struct {
@@ -56,13 +46,22 @@ func (h *Headscale) NIDConnectTelemetryHandler(
 		return
 	}
 
-	record := nidConnectTelemetryRecord{
-		ReceivedAtUTC: time.Now().UTC(),
-		RemoteAddr:    req.RemoteAddr,
-		Batch:         batch,
+	if h.state == nil || h.state.DB() == nil {
+		httpError(writer, NewHTTPError(
+			http.StatusServiceUnavailable,
+			"telemetry database is not available",
+			errors.New("telemetry database is not available")))
+		return
 	}
 
-	if err := h.appendNIDConnectTelemetry(record); err != nil {
+	if err := h.state.DB().StoreNIDConnectTelemetryFlows(types.NIDConnectTelemetryBatch{
+		CapturedAt: batch.CapturedAtUTC,
+		UploadedAt: batch.UploadedAtUTC,
+		ReceivedAt: time.Now().UTC(),
+		RemoteAddr: req.RemoteAddr,
+		Client:     batch.Client,
+		Flows:      batch.Flows,
+	}); err != nil {
 		httpError(writer, NewHTTPError(http.StatusInternalServerError, "failed to store telemetry", err))
 		return
 	}
@@ -89,44 +88,4 @@ func validateNIDConnectTelemetryEnvelope(batch nidConnectTelemetryEnvelope) erro
 	}
 
 	return nil
-}
-
-func (h *Headscale) appendNIDConnectTelemetry(record nidConnectTelemetryRecord) error {
-	path := h.nidConnectTelemetryPath()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-
-	if err := file.Chmod(0o600); err != nil {
-		return err
-	}
-
-	if err := json.NewEncoder(file).Encode(record); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func (h *Headscale) nidConnectTelemetryPath() string {
-	if path := os.Getenv(nidConnectTelemetryPathEnv); path != "" {
-		return path
-	}
-
-	if h != nil && h.cfg != nil &&
-		h.cfg.Database.Type == types.DatabaseSqlite &&
-		h.cfg.Database.Sqlite.Path != "" {
-		return filepath.Join(
-			filepath.Dir(h.cfg.Database.Sqlite.Path),
-			"nidconnect-telemetry",
-			"flows.jsonl")
-	}
-
-	return filepath.Join("nidconnect-telemetry", "flows.jsonl")
 }
