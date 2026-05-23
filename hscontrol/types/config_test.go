@@ -237,6 +237,19 @@ func TestReadConfig(t *testing.T) {
 				"policy.path": "/etc/policy.hujson",
 			},
 		},
+		{
+			name:       "unmarshal-control-plane-name",
+			configPath: "testdata/control_plane_name.yaml",
+			setup: func(t *testing.T) (any, error) {
+				cfg, err := LoadServerConfig()
+				if err != nil {
+					return nil, err
+				}
+
+				return cfg.ControlPlaneName, nil
+			},
+			want: "NIDConnect Primary",
+		},
 	}
 
 	for _, tt := range tests {

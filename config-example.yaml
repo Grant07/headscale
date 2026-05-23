@@ -12,6 +12,11 @@
 #
 server_url: http://127.0.0.1:8080
 
+# NIDConnect-specific metadata published at
+# /.well-known/nidconnect/control-plane.json.
+nidconnect:
+  control_plane_name: ""
+
 # Address to listen to / bind to on the server
 #
 # For production:

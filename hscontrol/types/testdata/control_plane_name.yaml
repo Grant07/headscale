@@ -1,0 +1,16 @@
+server_url: https://hx.nidenv.giize.com
+listen_addr: 127.0.0.1:8080
+noise:
+  private_key_path: /tmp/noise_private.key
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+database:
+  type: sqlite3
+  sqlite:
+    path: /tmp/headscale_test.db
+dns:
+  magic_dns: false
+  override_local_dns: false
+nidconnect:
+  control_plane_name: NIDConnect Primary

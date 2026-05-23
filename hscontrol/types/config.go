@@ -56,6 +56,7 @@ const (
 // Config contains the initial Headscale configuration.
 type Config struct {
 	ServerURL                      string
+	ControlPlaneName               string
 	Addr                           string
 	MetricsAddr                    string
 	GRPCAddr                       string
@@ -342,6 +343,7 @@ func LoadConfig(path string, isFile bool) error {
 	viper.AutomaticEnv()
 
 	viper.SetDefault("policy.mode", "file")
+	viper.SetDefault("nidconnect.control_plane_name", "")
 
 	viper.SetDefault("tls_letsencrypt_cache_dir", "/var/www/.cache")
 	viper.SetDefault("tls_letsencrypt_challenge_type", HTTP01ChallengeType)
@@ -986,6 +988,7 @@ func LoadServerConfig() (*Config, error) {
 
 	return &Config{
 		ServerURL:          serverURL,
+		ControlPlaneName:   strings.TrimSpace(viper.GetString("nidconnect.control_plane_name")),
 		Addr:               viper.GetString("listen_addr"),
 		MetricsAddr:        viper.GetString("metrics_listen_addr"),
 		GRPCAddr:           viper.GetString("grpc_listen_addr"),
