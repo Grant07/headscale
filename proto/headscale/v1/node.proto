@@ -4,6 +4,7 @@ package headscale.v1;
 import "google/protobuf/timestamp.proto";
 import "headscale/v1/preauthkey.proto";
 import "headscale/v1/user.proto";
+import "headscale/v1/device.proto";
 
 option go_package = "github.com/juanfont/headscale/gen/go/v1";
 
@@ -14,8 +15,12 @@ enum RegisterMethod {
   REGISTER_METHOD_OIDC = 3;
 }
 
+message ServiceEntry {
+  string proto = 1;
+  int32 port = 2;
+}
+
 message Node {
-  // 9: removal of last_successful_update
   reserved 9;
 
   uint64 id = 1;
@@ -23,7 +28,7 @@ message Node {
   string node_key = 3;
   string disco_key = 4;
   repeated string ip_addresses = 5;
-  string name = 6;
+  string name = 6; // Corresponds to Hostinfo.Hostname
   User user = 7;
 
   google.protobuf.Timestamp last_seen = 8;
@@ -50,9 +55,37 @@ message Node {
   string given_name = 21;
   bool online = 22;
   repeated string approved_routes = 23;
-  repeated string available_routes = 24;
+  repeated string available_routes = 24; // From Hostinfo.RoutableIPs
   repeated string subnet_routes = 25;
   repeated string tags = 26;
+
+  // --- New fields based on Hostinfo ---
+  optional string ipn_version = 27;
+  optional string os = 28;
+  optional string os_version = 29;
+  optional string backend_log_id = 30;
+  optional string go_arch = 31;
+  optional string go_arch_var = 32;
+  optional string go_version = 33;
+
+  // OS-specific or more variable fields
+  optional string package_name = 34; // Android
+  optional string device_model = 35; // Android
+  optional string frontend_log_id = 36; // Windows
+  optional bool no_logs_no_support = 37; // Windows
+  optional bool container = 38; // Linux
+  optional string distro = 39; // Linux
+  optional string distro_version = 40; // Linux
+  optional string distro_code_name = 41; // Linux
+  optional bool desktop = 42; // Linux
+  optional string machine_arch = 43; // Linux (for Hostinfo.Machine)
+
+  repeated ServiceEntry services = 44; // Android, Linux; will be empty list if not present
+  optional ClientConnectivity client_connectivity = 45; // This type now comes from device.proto
+
+  optional bool userspace_networking = 46;
+  optional bool userspace_router = 47;
+  optional bool app_connector = 48;
 }
 
 message RegisterNodeRequest {
